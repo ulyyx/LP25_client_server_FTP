@@ -5,129 +5,167 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <getopt.h>
+#include "../library/server.h"
 
-#define DEFAULT_PORT "8080"
-#define MESSAGE_BUFFER_SIZE 1024
+#define DEFAULT_PORT "2121"
+#define BUF_SIZE 1024
 
-static int valid_port(const char *port)
-{
-    char *end = NULL;
-    unsigned long value;
-
-    errno = 0;
-    value = strtoul(port, &end, 10);
-    return errno == 0 && end != port && *end == '\0' &&
-           value >= 1 && value <= 65535;
-}
-
-static int create_listener(const char *port)
-{
+static int create_listener(const char *port) {
     struct addrinfo hints;
-    struct addrinfo *addresses = NULL;
-    struct addrinfo *address;
-    int socket_fd = -1;
-    int result;
+    struct addrinfo *res = NULL;
+    struct addrinfo *it;
+    int fd = -1;
+    int opt = 1;
 
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_flags = AI_PASSIVE;
 
-    result = getaddrinfo(NULL, port, &hints, &addresses);
-    if (result != 0) {
-        fprintf(stderr, "Impossible de préparer l'écoute : %s\n",
-                gai_strerror(result));
+    if (getaddrinfo(NULL, port, &hints, &res) != 0) {
+        fprintf(stderr, "Erreur port : %s\n", port);
         return -1;
     }
 
-    for (address = addresses; address != NULL; address = address->ai_next) {
-        int reuse_address = 1;
-
-        socket_fd = socket(address->ai_family, address->ai_socktype,
-                           address->ai_protocol);
-        if (socket_fd == -1) {
+    for (it = res; it != NULL; it = it->ai_next) {
+        fd = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        if (fd < 0) {
             continue;
         }
-
-        if (setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR,
-                       (const char *)&reuse_address,
-                       sizeof(reuse_address)) < 0 ||
-            bind(socket_fd, address->ai_addr, address->ai_addrlen) == -1 ||
-            listen(socket_fd, SOMAXCONN) == -1) {
-            close(socket_fd);
-            socket_fd = -1;
-            continue;
-        }
-        break;
-    }
-
-    freeaddrinfo(addresses);
-    if (socket_fd == -1) {
-        perror("Création du socket serveur");
-    }
-    return socket_fd;
-}
-
-static void receive_message(int client_fd)
-{
-    char buffer[MESSAGE_BUFFER_SIZE];
-    ssize_t received;
-
-    while ((received = recv(client_fd, buffer, sizeof(buffer), 0)) > 0) {
-        if (fwrite(buffer, 1, (size_t)received, stdout) != (size_t)received) {
-            perror("Affichage du message");
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+        if (bind(fd, it->ai_addr, it->ai_addrlen) == 0 && listen(fd, 16) == 0) {
             break;
         }
+        close(fd);
+        fd = -1;
     }
-    if (received < 0) {
-        perror("Réception du message");
+
+    freeaddrinfo(res);
+    if (fd < 0) {
+        perror("listen");
     }
-    putchar('\n');
-    fflush(stdout);
+    return fd;
 }
 
-int main(int argc, char **argv)
-{
-    const char *port = DEFAULT_PORT;
+static void handle_client(int client_fd) {
+    char buf[BUF_SIZE];
+    ssize_t n;
+
+    while ((n = recv(client_fd, buf, sizeof(buf) - 1, 0)) > 0) {
+        buf[n] = '\0';
+        printf("Recu : %s\n", buf);
+        fflush(stdout);
+    }
+    if (n < 0) {
+        perror("recv");
+    }
+}
+
+#ifndef UNIT_TEST_OPTS
+int main(int argc, char **argv) {
+    server_options_t opts;
+    const char *port;
     int server_fd;
 
-    if (argc > 2) {
-        fprintf(stderr, "Usage : %s [port]\n", argv[0]);
-        return EXIT_FAILURE;
-    }
-    if (argc == 2) {
-        port = argv[1];
-    }
-    if (!valid_port(port)) {
-        fprintf(stderr, "Port invalide : %s (attendu : 1-65535)\n", port);
-        return EXIT_FAILURE;
+    if (argc > 1 && argv[1][0] == '-') {
+        if (parse_server_options(argc, argv, &opts) < 0) {
+            print_server_help(argv[0]);
+            return EXIT_FAILURE;
+        }
+        if (opts.help) {
+            print_server_help(argv[0]);
+            return EXIT_SUCCESS;
+        }
+
+        printf("Port=%s Root=%s Multi=%d\n", opts.port, opts.root, opts.multi);
+        port = opts.port;
+    } else {
+        port = (argc == 2) ? argv[1] : DEFAULT_PORT;
     }
 
     server_fd = create_listener(port);
-    if (server_fd == -1) {
+
+    if (server_fd < 0) {
         return EXIT_FAILURE;
     }
 
-    printf("Serveur en écoute sur le port %s...\n", port);
-    fflush(stdout);
-
+    printf("Ecoute sur le port %s...\n", port);
     for (;;) {
         int client_fd = accept(server_fd, NULL, NULL);
-
-        if (client_fd == -1) {
+        if (client_fd < 0) {
             if (errno == EINTR) {
                 continue;
             }
-            perror("Acceptation de la connexion");
-            close(server_fd);
-            return EXIT_FAILURE;
+            perror("accept");
+            break;
         }
+        handle_client(client_fd);
+        close(client_fd);
+    }
 
-        fputs("Message reçu : ", stdout);
-        fflush(stdout);
-        receive_message(client_fd);
-        if (close(client_fd) < 0) {
-            perror("Fermeture de la connexion client");
+    close(server_fd);
+    return EXIT_SUCCESS;
+}
+#endif
+
+void print_server_help(const char *prog_name) {
+    printf("Usage: %s [options]\n", prog_name);
+    printf("Options:\n");
+    printf("  -h, --help         Affiche cette aide\n");
+    printf("  -P, --port PORT    Port TCP d'ecoute (defaut: %s)\n", SERVER_DEFAULT_PORT);
+    printf("  -p, --password PW  Mot de passe exige des clients\n");
+    printf("  -r, --root DIR     Repertoire racine servi (defaut: %s)\n", SERVER_DEFAULT_ROOT);
+    printf("  -m, --multi        Autorise plusieurs connexions simultanees\n");
+}
+
+int parse_server_options(int argc, char *argv[], server_options_t *opts) {
+    static struct option long_options[] = {
+        {"help", no_argument, 0, 'h'},
+        {"port", required_argument, 0, 'P'},
+        {"password", required_argument, 0, 'p'},
+        {"root", required_argument, 0, 'r'},
+        {"multi", no_argument, 0, 'm'},
+        {0, 0, 0, 0}
+    };
+    int opt;
+
+    if (opts == NULL) {
+        return -1;
+    }
+
+    memset(opts, 0, sizeof(*opts));
+    opts->port = SERVER_DEFAULT_PORT;
+    opts->root = SERVER_DEFAULT_ROOT;
+    opts->multi = 0;
+
+    optind = 1;
+    while ((opt = getopt_long(argc, argv, "hP:p:r:m", long_options, NULL)) != -1) {
+        switch (opt) {
+            case 'h':
+                opts->help = 1;
+                return 0;
+            case 'P':
+                opts->port = optarg;
+                break;
+            case 'p':
+                opts->password = optarg;
+                break;
+            case 'r':
+                opts->root = optarg;
+                break;
+            case 'm':
+                opts->multi = 1;
+                break;
+            default:
+                return -1;
         }
     }
+
+    if (opts->password == NULL || opts->password[0] == '\0') {
+        fprintf(stderr, "Erreur: le mot de passe (-p / --password) est obligatoire.\n");
+        return -1;
+    }
+
+    return 0;
 }
