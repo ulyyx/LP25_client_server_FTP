@@ -1,107 +1,215 @@
 #include <errno.h>
+#include <netdb.h>
+#include <getopt.h>
+#include "../library/client.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <netdb.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int valid_port(const char *port)
-{
-    char *end = NULL;
-    unsigned long value;
-
-    errno = 0;
-    value = strtoul(port, &end, 10);
-    return errno == 0 && end != port && *end == '\0' &&
-           value >= 1 && value <= 65535;
-}
-
-static int connect_to_server(const char *host, const char *port)
-{
+static int connect_to_server(const char *host, const char *port) {
     struct addrinfo hints;
-    struct addrinfo *addresses = NULL;
-    struct addrinfo *address;
-    int socket_fd = -1;
-    int result;
+    struct addrinfo *res = NULL;
+    struct addrinfo *it;
+    int fd = -1;
 
     memset(&hints, 0, sizeof(hints));
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
 
-    result = getaddrinfo(host, port, &hints, &addresses);
-    if (result != 0) {
-        fprintf(stderr, "Impossible de résoudre %s : %s\n",
-                host, gai_strerror(result));
+    if (getaddrinfo(host, port, &hints, &res) != 0) {
+        fprintf(stderr, "Erreur adresse : %s\n", host);
         return -1;
     }
 
-    for (address = addresses; address != NULL; address = address->ai_next) {
-        socket_fd = socket(address->ai_family, address->ai_socktype,
-                           address->ai_protocol);
-        if (socket_fd == -1) {
+    for (it = res; it != NULL; it = it->ai_next) {
+        fd = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
+        if (fd < 0) {
             continue;
         }
-        if (connect(socket_fd, address->ai_addr, address->ai_addrlen) == 0) {
+        if (connect(fd, it->ai_addr, it->ai_addrlen) == 0) {
             break;
         }
-        close(socket_fd);
-        socket_fd = -1;
+        close(fd);
+        fd = -1;
     }
 
-    freeaddrinfo(addresses);
-    if (socket_fd == -1) {
-        perror("Connexion au serveur");
+    freeaddrinfo(res);
+    if (fd < 0) {
+        perror("connect");
     }
-    return socket_fd;
+    return fd;
 }
 
-int main(int argc, char **argv)
-{
-    int socket_fd;
-    size_t message_length;
+static int send_all(int fd, const void *buf, size_t len) {
+    const char *ptr = buf;
     size_t sent = 0;
 
-    if (argc != 4) {
-        fprintf(stderr, "Usage : %s <hôte> <port> <message>\n", argv[0]);
-        return EXIT_FAILURE;
-    }
-    if (!valid_port(argv[2])) {
-        fprintf(stderr, "Port invalide : %s (attendu : 1-65535)\n", argv[2]);
-        return EXIT_FAILURE;
-    }
-
-    signal(SIGPIPE, SIG_IGN);
-    socket_fd = connect_to_server(argv[1], argv[2]);
-    if (socket_fd == -1) {
-        return EXIT_FAILURE;
-    }
-
-    message_length = strlen(argv[3]);
-    while (sent < message_length) {
-        ssize_t result = send(socket_fd, argv[3] + sent,
-                              message_length - sent, 0);
-        if (result < 0 && errno == EINTR) {
+    while (sent < len) {
+        ssize_t n = send(fd, ptr + sent, len - sent, 0);
+        if (n < 0 && errno == EINTR) {
             continue;
         }
-        if (result <= 0) {
-            if (result < 0) {
-                perror("Envoi du message");
-            } else {
-                fprintf(stderr, "La connexion a été interrompue pendant l'envoi.\n");
-            }
-            close(socket_fd);
+        if (n <= 0) {
+            perror("send");
+            return -1;
+        }
+        sent += (size_t)n;
+    }
+    return 0;
+}
+
+
+void print_client_help(const char *prog_name) {
+    printf("Usage: %s [options]\n", prog_name);
+    printf("Options:\n");
+    printf("  -h, --help         Affiche cette aide\n");
+    printf("  -s, --server HOST  Adresse IP ou nom du serveur\n");
+    printf("  -P, --port PORT    Port TCP (defaut: %s)\n", CLIENT_DEFAULT_PORT);
+    printf("  -p, --password PW  Mot de passe de connexion\n");
+    printf("  -f, --source PATH  Fichier ou dossier source / destination\n");
+    printf("  -u, --upload       Envoi brut vers le serveur\n");
+    printf("  -z, --compress     Envoi compresse par blocs\n");
+    printf("  -d, --download     Telecharge depuis le serveur\n");
+    printf("  -r, --remove       Supprime sur le serveur\n");
+    printf("  -i, --interactive  Lance l'interface ncurses\n");
+}
+
+int parse_client_options(int argc, char **argv, client_options_t *opts) {
+    static struct option long_options[] = {
+        {"help", no_argument, 0, 'h'},
+        {"server", required_argument, 0, 's'},
+        {"port", required_argument, 0, 'P'},
+        {"password", required_argument, 0, 'p'},
+        {"source", required_argument, 0, 'f'},
+        {"upload", no_argument, 0, 'u'},
+        {"compress", no_argument, 0, 'z'},
+        {"download", no_argument, 0, 'd'},
+        {"remove", no_argument, 0, 'r'},
+        {"interactive", no_argument, 0, 'i'},
+        {0, 0, 0, 0}
+    };
+    int opt;
+    int action_count = 0;
+
+    if (opts == NULL) {
+        return -1;
+    }
+
+    memset(opts, 0, sizeof(*opts));
+    opts->port = CLIENT_DEFAULT_PORT;
+    opts->action = ACTION_NONE;
+
+    optind = 1;
+    while ((opt = getopt_long(argc, argv, "hs:P:p:f:uzdri", long_options, NULL)) != -1) {
+        switch (opt) {
+            case 'h':
+                opts->help = 1;
+                return 0;
+            case 's':
+                opts->server = optarg;
+                break;
+            case 'P':
+                opts->port = optarg;
+                break;
+            case 'p':
+                opts->password = optarg;
+                break;
+            case 'f':
+                opts->source = optarg;
+                break;
+            case 'u':
+                opts->action = ACTION_UPLOAD;
+                action_count++;
+                break;
+            case 'z':
+                opts->action = ACTION_COMPRESS;
+                action_count++;
+                break;
+            case 'd':
+                opts->action = ACTION_DOWNLOAD;
+                action_count++;
+                break;
+            case 'r':
+                opts->action = ACTION_REMOVE;
+                action_count++;
+                break;
+            case 'i':
+                opts->interactive = 1;
+                break;
+            default:
+                return -1;
+        }
+    }
+
+    /* Evite de melanger deux actions contradictoires (-u, -z, -d, -r) */
+    if (action_count > 1) {
+        fprintf(stderr, "Erreur: choisissez une seule action (-u, -z, -d ou -r).\n");
+        return -1;
+    }
+
+    /* Mode interactif par defaut si aucune action n'est specifiee */
+    if (opts->action == ACTION_NONE) {
+        opts->interactive = 1;
+    }
+
+    if (opts->server == NULL || opts->server[0] == '\0') {
+        fprintf(stderr, "Erreur: l'option --server (-s) est obligatoire.\n");
+        return -1;
+    }
+
+    /* Pour une action directe (-u, -z, -d, -r), un chemin source/cible est requis */
+    if (!opts->interactive && (opts->source == NULL || opts->source[0] == '\0')) {
+        fprintf(stderr, "Erreur: l'option --source (-f) est requise pour cette action.\n");
+        return -1;
+    }
+
+    return 0;
+}
+
+#ifndef UNIT_TEST_OPTS
+int main(int argc, char **argv) {
+    client_options_t opts;
+    int fd;
+
+    if (argc > 1 && argv[1][0] != '-') {
+        if (argc != 4) {
+            fprintf(stderr, "Usage: %s <hote> <port> <message>\n", argv[0]);
             return EXIT_FAILURE;
         }
-        sent += (size_t)result;
+
+        /* Evite de tuer le programme si le serveur coupe la connexion */
+        signal(SIGPIPE, SIG_IGN);
+
+        fd = connect_to_server(argv[1], argv[2]);
+        if (fd < 0) {
+            return EXIT_FAILURE;
+        }
+
+        if (send_all(fd, argv[3], strlen(argv[3])) < 0) {
+            close(fd);
+            return EXIT_FAILURE;
+        }
+
+        close(fd);
+        puts("Message envoye.");
+        return EXIT_SUCCESS;
     }
 
-    if (close(socket_fd) < 0) {
-        perror("Fermeture de la connexion");
+    if (parse_client_options(argc, argv, &opts) < 0) {
+        print_client_help(argv[0]);
         return EXIT_FAILURE;
     }
+    if (opts.help) {
+        print_client_help(argv[0]);
+        return EXIT_SUCCESS;
+    }
 
-    puts("Message envoyé.");
+    printf("Serveur=%s Port=%s Action=%d Interactif=%d Source=%s\n",
+           opts.server, opts.port, opts.action, opts.interactive,
+           opts.source ? opts.source : "(aucune)");
     return EXIT_SUCCESS;
 }
+#endif
