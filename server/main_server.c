@@ -8,7 +8,6 @@
 #include <getopt.h>
 #include "../library/server.h"
 
-#define DEFAULT_PORT "2121"
 #define BUF_SIZE 1024
 
 static int create_listener(const char *port) {
@@ -68,21 +67,17 @@ int main(int argc, char **argv) {
     const char *port;
     int server_fd;
 
-    if (argc > 1 && argv[1][0] == '-') {
-        if (parse_server_options(argc, argv, &opts) < 0) {
-            print_server_help(argv[0]);
-            return EXIT_FAILURE;
-        }
-        if (opts.help) {
-            print_server_help(argv[0]);
-            return EXIT_SUCCESS;
-        }
-
-        printf("Port=%s Root=%s Multi=%d\n", opts.port, opts.root, opts.multi);
-        port = opts.port;
-    } else {
-        port = (argc == 2) ? argv[1] : DEFAULT_PORT;
+    if (parse_server_options(argc, argv, &opts) < 0) {
+        print_server_help(argv[0]);
+        return EXIT_FAILURE;
     }
+    if (opts.help) {
+        print_server_help(argv[0]);
+        return EXIT_SUCCESS;
+    }
+
+    printf("Port=%s Root=%s Multi=%d\n", opts.port, opts.root, opts.multi);
+    port = opts.port;
 
     server_fd = create_listener(port);
 
@@ -160,6 +155,11 @@ int parse_server_options(int argc, char *argv[], server_options_t *opts) {
             default:
                 return -1;
         }
+    }
+
+    if (optind != argc) {
+        fprintf(stderr, "Erreur: argument positionnel inattendu: %s\n", argv[optind]);
+        return -1;
     }
 
     if (opts->password == NULL || opts->password[0] == '\0') {

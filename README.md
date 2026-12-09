@@ -7,20 +7,34 @@ Depuis la racine du projet, compiler les deux programmes avec `make`.
 Si `make` n'est pas installé sous Ubuntu/WSL, installez les outils nécessaires
 avec `sudo apt update && sudo apt install build-essential`.
 
-Dans un premier terminal, démarrer le serveur :
+Dans un premier terminal, démarrer le serveur en indiquant le mot de passe
+requis et, facultativement, le port d'écoute :
 
 ```sh
-./server_app
+./server_app -p arg1
 ```
 
-Le serveur écoute par défaut sur le port `8080`. Un autre port peut être
-indiqué en argument : `./server_app 9000`.
-
-Dans un second terminal, envoyer un message :
+Le serveur écoute par défaut sur le port `2121`. Pour choisir un autre port,
+utiliser `-P` ou `--port` :
 
 ```sh
-./client_app 127.0.0.1 8080 "Hello world"
+./server_app -p arg1 -P 9000
 ```
 
-Le serveur affiche chaque message reçu. Pour supprimer les exécutables,
-utiliser `make clean`.
+Les autres options disponibles sont `-r DIR` / `--root DIR` pour indiquer le
+répertoire racine (par défaut `./ftp_root`) et `-m` / `--multi` pour demander
+le mode multi-connexions. `-h` / `--help` affiche l'aide.
+
+Dans un second terminal, vérifier la connexion en envoyant le message de test :
+
+```sh
+./client_app -s 127.0.0.1 -p arg1 -T
+```
+
+L'option `-T` envoie exactement `test` au serveur, qui l'affiche dans son
+terminal. Le client et le serveur utilisent le même port par défaut ; en cas
+de port personnalisé, utiliser par exemple `-P 9000` aussi côté client.
+
+Le serveur exige actuellement `-p`, mais la vérification du mot de passe
+n'est pas encore implémentée. Pour supprimer les exécutables, utiliser
+`make clean`.

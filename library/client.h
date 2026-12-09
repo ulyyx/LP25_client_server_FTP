@@ -18,10 +18,12 @@ typedef struct {
     const char *source;
     client_action_t action;
     int interactive;
+    int test;
     int help;
 } client_options_t;
 
 void print_client_help(const char *prog_name);
+
 int parse_client_options(int argc, char **argv, client_options_t *opts);
 
 #endif

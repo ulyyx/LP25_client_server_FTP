@@ -13,6 +13,7 @@ typedef struct {
 } server_options_t;
 
 void print_server_help(const char *prog_name);
-int parse_server_options(int argc, char **argv, server_options_t *opts);
+
+int parse_server_options(int argc, char *argv[], server_options_t *opts);
 
 #endif

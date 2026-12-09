@@ -69,6 +69,7 @@ void print_client_help(const char *prog_name) {
     printf("  -s, --server HOST  Adresse IP ou nom du serveur\n");
     printf("  -P, --port PORT    Port TCP (defaut: %s)\n", CLIENT_DEFAULT_PORT);
     printf("  -p, --password PW  Mot de passe de connexion\n");
+    printf("  -T, --test         Envoie le message de test \"test\" au serveur\n"); //option temporaire de développement
     printf("  -f, --source PATH  Fichier ou dossier source / destination\n");
     printf("  -u, --upload       Envoi brut vers le serveur\n");
     printf("  -z, --compress     Envoi compresse par blocs\n");
@@ -83,6 +84,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
         {"server", required_argument, 0, 's'},
         {"port", required_argument, 0, 'P'},
         {"password", required_argument, 0, 'p'},
+        {"test", no_argument, 0, 'T'},
         {"source", required_argument, 0, 'f'},
         {"upload", no_argument, 0, 'u'},
         {"compress", no_argument, 0, 'z'},
@@ -103,7 +105,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
     opts->action = ACTION_NONE;
 
     optind = 1;
-    while ((opt = getopt_long(argc, argv, "hs:P:p:f:uzdri", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "hs:P:p:Tf:uzdri", long_options, NULL)) != -1) {
         switch (opt) {
             case 'h':
                 opts->help = 1;
@@ -116,6 +118,9 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
                 break;
             case 'p':
                 opts->password = optarg;
+                break;
+            case 'T':
+                opts->test = 1;
                 break;
             case 'f':
                 opts->source = optarg;
@@ -150,8 +155,18 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
         return -1;
     }
 
+    if (opts->test && opts->action != ACTION_NONE) {
+        fprintf(stderr, "Erreur: l'option -T ne peut pas etre combinee avec une action.\n");
+        return -1;
+    }
+
+    if (optind != argc) {
+        fprintf(stderr, "Erreur: argument positionnel inattendu: %s\n", argv[optind]);
+        return -1;
+    }
+
     /* Mode interactif par defaut si aucune action n'est specifiee */
-    if (opts->action == ACTION_NONE) {
+    if (opts->action == ACTION_NONE && !opts->test) {
         opts->interactive = 1;
     }
 
@@ -174,36 +189,29 @@ int main(int argc, char **argv) {
     client_options_t opts;
     int fd;
 
-    if (argc > 1 && argv[1][0] != '-') {
-        if (argc != 4) {
-            fprintf(stderr, "Usage: %s <hote> <port> <message>\n", argv[0]);
-            return EXIT_FAILURE;
-        }
-
-        /* Evite de tuer le programme si le serveur coupe la connexion */
-        signal(SIGPIPE, SIG_IGN);
-
-        fd = connect_to_server(argv[1], argv[2]);
-        if (fd < 0) {
-            return EXIT_FAILURE;
-        }
-
-        if (send_all(fd, argv[3], strlen(argv[3])) < 0) {
-            close(fd);
-            return EXIT_FAILURE;
-        }
-
-        close(fd);
-        puts("Message envoye.");
-        return EXIT_SUCCESS;
-    }
-
     if (parse_client_options(argc, argv, &opts) < 0) {
         print_client_help(argv[0]);
         return EXIT_FAILURE;
     }
     if (opts.help) {
         print_client_help(argv[0]);
+        return EXIT_SUCCESS;
+    }
+
+    if (opts.test) {
+        signal(SIGPIPE, SIG_IGN);
+        fd = connect_to_server(opts.server, opts.port);
+        if (fd < 0) {
+            return EXIT_FAILURE;
+        }
+
+        if (send_all(fd, "test", 4) < 0) {
+            close(fd);
+            return EXIT_FAILURE;
+        }
+
+        close(fd);
+        puts("Message de test envoye.");
         return EXIT_SUCCESS;
     }
 
