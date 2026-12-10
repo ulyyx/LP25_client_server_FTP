@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <getopt.h>
 #include "../library/server.h"
+#include "../library/protocol.h"
 
 #define BUF_SIZE 1024
 
@@ -47,20 +48,6 @@ static int create_listener(const char *port) {
     return fd;
 }
 
-static void handle_client(int client_fd) {
-    char buf[BUF_SIZE];
-    ssize_t n;
-
-    while ((n = recv(client_fd, buf, sizeof(buf) - 1, 0)) > 0) {
-        buf[n] = '\0';
-        printf("Recu : %s\n", buf);
-        fflush(stdout);
-    }
-    if (n < 0) {
-        perror("recv");
-    }
-}
-
 #ifndef UNIT_TEST_OPTS
 int main(int argc, char **argv) {
     server_options_t opts;
@@ -95,7 +82,7 @@ int main(int argc, char **argv) {
             perror("accept");
             break;
         }
-        handle_client(client_fd);
+        handle_client(client_fd, opts.password);
         close(client_fd);
     }
 

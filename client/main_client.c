@@ -8,7 +8,7 @@
 #include <unistd.h>
 #include <getopt.h>
 #include "../library/client.h"
-#include "protocol.h"
+#include "../library/protocol.h"
 
 static int connect_to_server(const char *host, const char *port) {
     struct addrinfo hints;
@@ -131,7 +131,6 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
         }
     }
 
-    /* Evite de melanger deux actions contradictoires (-u, -z, -d, -r) */
     if (action_count > 1) {
         fprintf(stderr, "Erreur: choisissez une seule action (-u, -z, -d ou -r).\n");
         return -1;
@@ -147,7 +146,6 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
         return -1;
     }
 
-    /* Mode interactif par defaut si aucune action n'est specifiee */
     if (opts->action == ACTION_NONE && !opts->test) {
         opts->interactive = 1;
     }
@@ -157,7 +155,6 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
         return -1;
     }
 
-    /* Pour une action directe (-u, -z, -d, -r), un chemin source/cible est requis */
     if (!opts->interactive && (opts->source == NULL || opts->source[0] == '\0')) {
         fprintf(stderr, "Erreur: l'option --source (-f) est requise pour cette action.\n");
         return -1;
@@ -167,7 +164,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
 }
 
 #ifndef UNIT_TEST_OPTS
-int main(int argc, char **argv) {
+int main(int argc, char *argv[]) {
     client_options_t opts;
     int fd;
 
@@ -180,13 +177,19 @@ int main(int argc, char **argv) {
         return EXIT_SUCCESS;
     }
 
-    if (opts.test) {
-        signal(SIGPIPE, SIG_IGN);
-        fd = connect_to_server(opts.server, opts.port);
-        if (fd < 0) {
-            return EXIT_FAILURE;
-        }
+    signal(SIGPIPE, SIG_IGN);
+    fd = connect_to_server(opts.server, opts.port);
+    if (fd < 0) {
+        return EXIT_FAILURE;
+    }
 
+    if (client_authenticate(fd, opts.password) < 0) {
+        close(fd);
+        return EXIT_FAILURE;
+    }
+    printf("Authentification reussie !\n");
+    
+    if (opts.test) {
         if (send_all(fd, "test", 4) < 0) {
             close(fd);
             return EXIT_FAILURE;
