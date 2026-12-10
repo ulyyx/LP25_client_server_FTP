@@ -1,13 +1,14 @@
 #include <errno.h>
 #include <netdb.h>
-#include <getopt.h>
-#include "../library/client.h"
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <getopt.h>
+#include "../library/client.h"
+#include "protocol.h"
 
 static int connect_to_server(const char *host, const char *port) {
     struct addrinfo hints;
@@ -42,25 +43,6 @@ static int connect_to_server(const char *host, const char *port) {
     }
     return fd;
 }
-
-static int send_all(int fd, const void *buf, size_t len) {
-    const char *ptr = buf;
-    size_t sent = 0;
-
-    while (sent < len) {
-        ssize_t n = send(fd, ptr + sent, len - sent, 0);
-        if (n < 0 && errno == EINTR) {
-            continue;
-        }
-        if (n <= 0) {
-            perror("send");
-            return -1;
-        }
-        sent += (size_t)n;
-    }
-    return 0;
-}
-
 
 void print_client_help(const char *prog_name) {
     printf("Usage: %s [options]\n", prog_name);

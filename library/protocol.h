@@ -7,4 +7,6 @@
 
 int client_authenticate(int sock_fd, const char *password);
 
+int send_all(int fd, const void *buf, size_t len);
+
 #endif
