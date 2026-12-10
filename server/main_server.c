@@ -8,6 +8,7 @@
 #include <getopt.h>
 #include "../library/server.h"
 #include "../library/protocol.h"
+#include "../library/network.h"
 
 #define BUF_SIZE 1024
 

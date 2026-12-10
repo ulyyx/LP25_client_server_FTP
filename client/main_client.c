@@ -9,6 +9,7 @@
 #include <getopt.h>
 #include "../library/client.h"
 #include "../library/protocol.h"
+#include "../library/network.h"
 
 static int connect_to_server(const char *host, const char *port) {
     struct addrinfo hints;
