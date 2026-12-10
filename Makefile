@@ -1,18 +1,15 @@
 CC = gcc
-CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O2
-
-CLIENT = client_app
-SERVER = server_app
+CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O2 -D_POSIX_C_SOURCE=200112L -Ilibrary
 
 .PHONY: all clean
 
-all: $(CLIENT) $(SERVER)
+all: client_app server_app
 
-$(CLIENT): client/main_client.c
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200112L -o $@ $<
+client_app: client/main_client.c server/handlers.c library/client.h library/protocol.h
+	$(CC) $(CFLAGS) -o $@ client/main_client.c server/handlers.c
 
-$(SERVER): server/main_server.c
-	$(CC) $(CFLAGS) -D_POSIX_C_SOURCE=200112L -o $@ $<
+server_app: server/main_server.c library/server.h
+	$(CC) $(CFLAGS) -o $@ server/main_server.c
 
 clean:
-	rm -f $(CLIENT) $(SERVER)
+	rm -f client_app server_app
