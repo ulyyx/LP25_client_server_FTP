@@ -1,48 +1,11 @@
-#include <errno.h>
-#include <netdb.h>
-#include <signal.h>
+#include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#include <getopt.h>
 #include "../library/client.h"
+#include "../library/handlers.h"
 #include "../library/protocol.h"
-
-static int connect_to_server(const char *host, const char *port) {
-    struct addrinfo hints;
-    struct addrinfo *res = NULL;
-    struct addrinfo *it;
-    int fd = -1;
-
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-
-    if (getaddrinfo(host, port, &hints, &res) != 0) {
-        fprintf(stderr, "Erreur adresse : %s\n", host);
-        return -1;
-    }
-
-    for (it = res; it != NULL; it = it->ai_next) {
-        fd = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
-        if (fd < 0) {
-            continue;
-        }
-        if (connect(fd, it->ai_addr, it->ai_addrlen) == 0) {
-            break;
-        }
-        close(fd);
-        fd = -1;
-    }
-
-    freeaddrinfo(res);
-    if (fd < 0) {
-        perror("connect");
-    }
-    return fd;
-}
+#include "../library/network.h"
 
 void print_client_help(const char *prog_name) {
     printf("Usage: %s [options]\n", prog_name);
@@ -177,25 +140,29 @@ int main(int argc, char *argv[]) {
         return EXIT_SUCCESS;
     }
 
-    signal(SIGPIPE, SIG_IGN);
-    fd = connect_to_server(opts.server, opts.port);
+    if (network_ignore_sigpipe() < 0) {
+        perror("signal");
+        return EXIT_FAILURE;
+    }
+
+    fd = network_connect_to_server(opts.server, opts.port);
     if (fd < 0) {
         return EXIT_FAILURE;
     }
 
     if (client_authenticate(fd, opts.password) < 0) {
-        close(fd);
+        network_close_socket(fd);
         return EXIT_FAILURE;
     }
     printf("Authentification reussie !\n");
     
     if (opts.test) {
         if (send_all(fd, "test", 4) < 0) {
-            close(fd);
+            network_close_socket(fd);
             return EXIT_FAILURE;
         }
 
-        close(fd);
+        network_close_socket(fd);
         puts("Message de test envoye.");
         return EXIT_SUCCESS;
     }

@@ -1,52 +1,13 @@
-#include <errno.h>
-#include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
-#include <unistd.h>
 #include <getopt.h>
 #include "../library/server.h"
+#include "../library/handlers.h"
 #include "../library/protocol.h"
+#include "../library/network.h"
 
 #define BUF_SIZE 1024
-
-static int create_listener(const char *port) {
-    struct addrinfo hints;
-    struct addrinfo *res = NULL;
-    struct addrinfo *it;
-    int fd = -1;
-    int opt = 1;
-
-    memset(&hints, 0, sizeof(hints));
-    hints.ai_family = AF_UNSPEC;
-    hints.ai_socktype = SOCK_STREAM;
-    hints.ai_flags = AI_PASSIVE;
-
-    if (getaddrinfo(NULL, port, &hints, &res) != 0) {
-        fprintf(stderr, "Erreur port : %s\n", port);
-        return -1;
-    }
-
-    for (it = res; it != NULL; it = it->ai_next) {
-        fd = socket(it->ai_family, it->ai_socktype, it->ai_protocol);
-        if (fd < 0) {
-            continue;
-        }
-        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-        if (bind(fd, it->ai_addr, it->ai_addrlen) == 0 && listen(fd, 16) == 0) {
-            break;
-        }
-        close(fd);
-        fd = -1;
-    }
-
-    freeaddrinfo(res);
-    if (fd < 0) {
-        perror("listen");
-    }
-    return fd;
-}
 
 #ifndef UNIT_TEST_OPTS
 int main(int argc, char **argv) {
@@ -66,7 +27,7 @@ int main(int argc, char **argv) {
     printf("Port=%s Root=%s Multi=%d\n", opts.port, opts.root, opts.multi);
     port = opts.port;
 
-    server_fd = create_listener(port);
+    server_fd = network_create_listener(port);
 
     if (server_fd < 0) {
         return EXIT_FAILURE;
@@ -74,19 +35,16 @@ int main(int argc, char **argv) {
 
     printf("Ecoute sur le port %s...\n", port);
     for (;;) {
-        int client_fd = accept(server_fd, NULL, NULL);
+        int client_fd = network_accept_client(server_fd);
         if (client_fd < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
             perror("accept");
             break;
         }
         handle_client(client_fd, opts.password);
-        close(client_fd);
+        network_close_socket(client_fd);
     }
 
-    close(server_fd);
+    network_close_socket(server_fd);
     return EXIT_SUCCESS;
 }
 #endif
