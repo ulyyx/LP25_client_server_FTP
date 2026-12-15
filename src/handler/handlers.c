@@ -3,6 +3,8 @@
 #include <string.h>
 #include <unistd.h>
 #include "../library/handlers.h"
+#include "../library/network.h"
+#include "../library/protocol.h"
 
 int client_authenticate(int sock_fd, const char *password) {
     char reply[64];
@@ -25,12 +27,11 @@ int client_authenticate(int sock_fd, const char *password) {
         return -1;
     }
 
-    n = recv(sock_fd, reply, sizeof(reply) - 1, 0);
+    n = recv_line(sock_fd, reply, sizeof(reply));
     if (n <= 0) {
         fprintf(stderr, "Connexion refusee ou interrompue par le serveur.\n");
         return -1;
     }
-    reply[n] = '\0';
 
     if (strcmp(reply, AUTH_OK_MSG) != 0) {
         fprintf(stderr, "Acces refuse : mot de passe incorrect.\n");
@@ -74,8 +75,7 @@ void handle_client(int client_fd, const char *password) {
         return;
     }
 
-    while ((n = recv(client_fd, buf, sizeof(buf) - 1, 0)) > 0) {
-        buf[n] = '\0';
+    while ((n = recv_line(client_fd, buf, sizeof(buf))) > 0) {
         printf("Recu : %s\n", buf);
         fflush(stdout);
     }

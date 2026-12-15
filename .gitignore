@@ -37,6 +37,7 @@
 *.hex
 client_app
 server_app
+/bin/
 
 # Debug files
 *.dSYM/

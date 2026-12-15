@@ -11,14 +11,14 @@ Dans un premier terminal, démarrer le serveur en indiquant le mot de passe
 requis et, facultativement, le port d'écoute :
 
 ```sh
-./server_app -p arg1
+./bin/server_app -p arg1
 ```
 
 Le serveur écoute par défaut sur le port `2121`. Pour choisir un autre port,
 utiliser `-P` ou `--port` :
 
 ```sh
-./server_app -p arg1 -P 9000
+./bin/server_app -p arg1 -P 9000
 ```
 
 Les autres options disponibles sont `-r DIR` / `--root DIR` pour indiquer le
@@ -28,7 +28,7 @@ le mode multi-connexions. `-h` / `--help` affiche l'aide.
 Dans un second terminal, vérifier la connexion en envoyant le message de test :
 
 ```sh
-./client_app -s 127.0.0.1 -p arg1 -T
+./bin/client_app -s 127.0.0.1 -p arg1 -T
 ```
 
 L'option `-T` envoie exactement `test` au serveur, qui l'affiche dans son
