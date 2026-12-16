@@ -6,6 +6,7 @@
 #include "../library/handlers.h"
 #include "../library/protocol.h"
 #include "../library/network.h"
+#include "../library/transfer.h"
 
 void print_client_help(const char *prog_name) {
     printf("Usage: %s [options]\n", prog_name);
@@ -15,10 +16,10 @@ void print_client_help(const char *prog_name) {
     printf("  -P, --port PORT    Port TCP (defaut: %s)\n", CLIENT_DEFAULT_PORT);
     printf("  -p, --password PW  Mot de passe de connexion\n");
     printf("  -T, --test         Envoie le message de test \"test\" au serveur\n"); //option temporaire de développement
-    printf("  -f, --source PATH  Fichier ou dossier source / destination\n");
-    printf("  -u, --upload       Envoi brut vers le serveur\n");
+    printf("  -f, --source PATH  Fichier source ou destination\n");
+    printf("  -u, --upload       Envoie le fichier au serveur\n");
     printf("  -z, --compress     Envoi compresse par blocs\n");
-    printf("  -d, --download     Telecharge depuis le serveur\n");
+    printf("  -d, --download     Telecharge le fichier du serveur vers -f\n");
     printf("  -r, --remove       Supprime sur le serveur\n");
     printf("  -i, --interactive  Lance l'interface ncurses\n");
 }
@@ -95,12 +96,12 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
     }
 
     if (action_count > 1) {
-        fprintf(stderr, "Erreur: choisissez une seule action (-u, -z, -d ou -r).\n");
+        fprintf(stderr, "Erreur: choisissez une seule action (-u, -z, -d ou -r)\n");
         return -1;
     }
 
     if (opts->test && opts->action != ACTION_NONE) {
-        fprintf(stderr, "Erreur: l'option -T ne peut pas etre combinee avec une action.\n");
+        fprintf(stderr, "Erreur: l'option -T ne peut pas etre combinee avec une action\n");
         return -1;
     }
 
@@ -114,12 +115,13 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
     }
 
     if (opts->server == NULL || opts->server[0] == '\0') {
-        fprintf(stderr, "Erreur: l'option --server (-s) est obligatoire.\n");
+        fprintf(stderr, "Erreur: l'option --server (-s) est obligatoire\n");
         return -1;
     }
 
-    if (!opts->interactive && (opts->source == NULL || opts->source[0] == '\0')) {
-        fprintf(stderr, "Erreur: l'option --source (-f) est requise pour cette action.\n");
+    if (opts->action != ACTION_NONE &&
+        (opts->source == NULL || opts->source[0] == '\0')) {
+        fprintf(stderr, "Erreur: l'option --source (-f) est requise pour cette action\n");
         return -1;
     }
 
@@ -157,19 +159,46 @@ int main(int argc, char *argv[]) {
     printf("Authentification reussie !\n");
     
     if (opts.test) {
-        if (send_all(fd, "test", 4) < 0) {
+        if (send_all(fd, "test\n", 5) < 0) {
             network_close_socket(fd);
             return EXIT_FAILURE;
         }
 
         network_close_socket(fd);
-        puts("Message de test envoye.");
+        puts("test envoye");
         return EXIT_SUCCESS;
     }
 
-    printf("Serveur=%s Port=%s Action=%d Interactif=%d Source=%s\n",
-           opts.server, opts.port, opts.action, opts.interactive,
-           opts.source ? opts.source : "(aucune)");
-    return EXIT_SUCCESS;
+    switch (opts.action) {
+        case ACTION_UPLOAD:
+            if (upload_file(fd, opts.source) == 0) {
+                puts("Fichier envoye");
+                network_close_socket(fd);
+                return EXIT_SUCCESS;
+            }
+            break;
+        case ACTION_DOWNLOAD:
+            if (download_file(fd, opts.source, opts.source) == 0) {
+                puts("Fichier telecharge");
+                network_close_socket(fd);
+                return EXIT_SUCCESS;
+            }
+            break;
+        case ACTION_COMPRESS:
+            fprintf(stderr, "pas encore géré\n");
+            break;
+        case ACTION_REMOVE:
+            fprintf(stderr, "pas encore géré\n");
+            break;
+        case ACTION_NONE:
+            printf("Serveur=%s Port=%s Action=%d Interactif=%d Source=%s\n",
+                   opts.server, opts.port, opts.action, opts.interactive,
+                   opts.source ? opts.source : "(aucune)");
+            network_close_socket(fd);
+            return EXIT_SUCCESS;
+    }
+
+    network_close_socket(fd);
+    return EXIT_FAILURE;
 }
 #endif
