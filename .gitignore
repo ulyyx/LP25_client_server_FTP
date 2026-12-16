@@ -39,6 +39,9 @@ client_app
 server_app
 /bin/
 
+# Uploaded files
+/ftp_root/
+
 # Debug files
 *.dSYM/
 *.su

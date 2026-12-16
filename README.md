@@ -11,6 +11,7 @@ Dans un premier terminal, démarrer le serveur en indiquant le mot de passe
 requis et, facultativement, le port d'écoute :
 
 ```sh
+mkdir -p ./ftp_root
 ./bin/server_app -p arg1
 ```
 
@@ -35,6 +36,26 @@ L'option `-T` envoie exactement `test` au serveur, qui l'affiche dans son
 terminal. Le client et le serveur utilisent le même port par défaut ; en cas
 de port personnalisé, utiliser par exemple `-P 9000` aussi côté client.
 
-Le serveur exige actuellement `-p`, mais la vérification du mot de passe
-n'est pas encore implémentée. Pour supprimer les exécutables, utiliser
-`make clean`.
+Le serveur exige `-p` et vérifie le mot de passe à chaque connexion. Pour
+supprimer les exécutables, utiliser `make clean`.
+
+## Envoi et téléchargement de fichiers
+
+Le client envoie un fichier local au serveur avec `-u` et `-f` :
+
+```sh
+./bin/client_app -s 127.0.0.1 -p arg1 -u -f ./documents/fichier.bin
+```
+
+Le nom de base du fichier est enregistré dans le répertoire racine du serveur,
+qui doit exister (par défaut `./ftp_root`).
+Pour le télécharger, `-f` indique le chemin local où enregistrer le fichier ;
+son nom de base identifie le fichier dans le répertoire racine du serveur :
+
+```sh
+./bin/client_app -s 127.0.0.1 -p arg1 -d -f ./telechargements/fichier.bin
+```
+
+Le répertoire local de destination doit déjà exister. Les transferts utilisent
+des blocs de 64 Kio ; le protocole transmet aussi la taille du fichier pour
+que le destinataire sache quand le transfert est terminé.
