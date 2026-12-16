@@ -112,6 +112,24 @@ int send_all(int fd, const void *buf, size_t len) {
     return 0;
 }
 
+int recv_all(int fd, void *buf, size_t len) {
+    char *ptr = buf;
+    size_t received = 0;
+
+    while (received < len) {
+        ssize_t n = recv(fd, ptr + received, len - received, 0);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
+        if (n <= 0) {
+            return -1;
+        }
+        received += (size_t)n;
+    }
+
+    return 0;
+}
+
 int recv_line(int fd, char *buf, size_t max_len) {
     size_t idx = 0;
 

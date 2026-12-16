@@ -7,8 +7,6 @@
 #include "../library/protocol.h"
 #include "../library/network.h"
 
-#define BUF_SIZE 1024
-
 #ifndef UNIT_TEST_OPTS
 int main(int argc, char **argv) {
     server_options_t opts;
@@ -40,7 +38,7 @@ int main(int argc, char **argv) {
             perror("accept");
             break;
         }
-        handle_client(client_fd, opts.password);
+        handle_client(client_fd, opts.password, opts.root);
         network_close_socket(client_fd);
     }
 
@@ -108,7 +106,7 @@ int parse_server_options(int argc, char *argv[], server_options_t *opts) {
     }
 
     if (opts->password == NULL || opts->password[0] == '\0') {
-        fprintf(stderr, "Erreur: le mot de passe (-p / --password) est obligatoire.\n");
+        fprintf(stderr, "Erreur: le mot de passe (-p / --password) est obligatoire\n");
         return -1;
     }
 
