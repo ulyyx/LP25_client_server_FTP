@@ -58,6 +58,14 @@ son nom de base identifie le fichier dans le répertoire racine du serveur :
 ./bin/client_app -s 127.0.0.1 -p arg1 -d -f ./telechargements/fichier.bin
 ```
 
+## Interface ncurses et animations
+
+Le client dispose d'une interface terminal en `ncurses` avec un menu
+interactif (`-i`) et des animations de transfert en temps réel :
+
+```sh
+./bin/client_app -s 127.0.0.1 -p arg1 -f ./ftp_root -i
+
 Le répertoire local de destination doit déjà exister. Les transferts utilisent
 des blocs de 64 Kio ; le protocole transmet aussi la taille du fichier pour
 que le destinataire sache quand le transfert est terminé.
