@@ -38,7 +38,7 @@ int main(int argc, char **argv) {
             perror("accept");
             break;
         }
-        handle_client(client_fd, opts.password, opts.root);
+        handle_client_with_root(client_fd, opts.password, opts.root);
         network_close_socket(client_fd);
     }
 
