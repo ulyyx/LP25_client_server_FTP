@@ -185,7 +185,11 @@ int main(int argc, char *argv[]) {
             }
             break;
         case ACTION_COMPRESS:
-            fprintf(stderr, "pas encore géré\n");
+            if (upload_file_compressed(fd, opts.source) == 0) {
+                puts("Fichier envoye (compresse)");
+                network_close_socket(fd);
+                return EXIT_SUCCESS;
+            }
             break;
         case ACTION_REMOVE:
             fprintf(stderr, "pas encore géré\n");

@@ -11,6 +11,8 @@ int chunk_file(const char *path, chunk_callback callback, void *context);
 
 int upload_file(int socket_fd, const char *path);
 
+int upload_file_compressed(int socket_fd, const char *path);
+
 int download_file(int socket_fd, const char *remote_path, const char *local_path);
 
 int handle_file_transfer(int socket_fd, const char *command, const char *root);

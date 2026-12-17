@@ -77,7 +77,7 @@ void handle_client(int client_fd, const char *password, const char *root) {
     }
 
     while ((n = recv_line(client_fd, buf, sizeof(buf))) == 0) {
-        if (strcmp(buf, "UPLOAD") == 0 || strcmp(buf, "DOWNLOAD") == 0) {
+        if (strcmp(buf, "UPLOAD") == 0 || strcmp(buf, "UPLOADZ") == 0 || strcmp(buf, "DOWNLOAD") == 0) {
             if (handle_file_transfer(client_fd, buf, root) != 0) {
                 return;
             }
