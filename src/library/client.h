@@ -1,5 +1,6 @@
 #ifndef CLIENT_H
 #define CLIENT_H
+#define CLIENT_MAX_SOURCES 64
 
 #include <getopt.h>
 #include <stdio.h>
@@ -25,6 +26,8 @@ typedef struct {
     int interactive;
     int test;
     int help;
+    const char *sources[CLIENT_MAX_SOURCES];
+    int source_count;
 } client_options_t;
 
 void print_client_help(const char *prog_name);

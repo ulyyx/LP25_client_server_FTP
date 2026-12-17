@@ -20,7 +20,7 @@ void print_client_help(const char *prog_name) {
     printf("  -u, --upload       Envoie le fichier au serveur\n");
     printf("  -z, --compress     Envoi compresse par blocs\n");
     printf("  -d, --download     Telecharge le fichier du serveur vers -f\n");
-    printf("  -r, --remove       Supprime sur le serveur\n");
+    printf("  -r, --remove       Supprime sur le serveur (-f repetable)\n");
     printf("  -i, --interactive  Lance l'interface ncurses\n");
 }
 
@@ -68,8 +68,14 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
             case 'T':
                 opts->test = 1;
                 break;
+
             case 'f':
+                if (opts->source_count >= CLIENT_MAX_SOURCES) {
+                    fprintf(stderr, "Erreur: trop d'options -f (max %d)\n", CLIENT_MAX_SOURCES);
+                    return -1;
+                }
                 opts->source = optarg;
+                opts->sources[opts->source_count++] = optarg;
                 break;
             case 'u':
                 opts->action = ACTION_UPLOAD;
@@ -97,6 +103,11 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
 
     if (action_count > 1) {
         fprintf(stderr, "Erreur: choisissez une seule action (-u, -z, -d ou -r)\n");
+        return -1;
+    }
+
+    if (opts->source_count > 1 && opts->action != ACTION_REMOVE) {
+        fprintf(stderr, "Erreur: plusieurs -f ne sont acceptes qu'avec -r\n");
         return -1;
     }
 
@@ -187,8 +198,21 @@ int main(int argc, char *argv[]) {
         case ACTION_COMPRESS:
             fprintf(stderr, "pas encore géré\n");
             break;
-        case ACTION_REMOVE:
-            fprintf(stderr, "pas encore géré\n");
+
+        case ACTION_REMOVE: {
+            int failures = 0;
+            int i;
+
+            for (i = 0; i < opts.source_count; i++) {
+                if (remove_remote(fd, opts.sources[i]) == 0) {
+                    printf("Supprime : %s\n", opts.sources[i]);
+                } else {
+                    failures++;
+                }
+            }
+            network_close_socket(fd);
+            return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+        }
             break;
         case ACTION_NONE:
             printf("Serveur=%s Port=%s Action=%d Interactif=%d Source=%s\n",

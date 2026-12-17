@@ -5,6 +5,9 @@
 #include <sys/stat.h>
 #include "../library/network.h"
 #include "transfer.h"
+#include <dirent.h>
+#include <unistd.h>
+
 
 #define TRANSFER_NAME_MAX 255
 #define TRANSFER_PATH_MAX 4096
@@ -71,6 +74,46 @@ static int make_server_path(char *path, size_t path_size, const char *root, cons
     root_length = strlen(root);
     result = snprintf(path, path_size, "%s%s%s", root, root_length > 0 && root[root_length - 1] == '/' ? "" : "/", name);
     return result < 0 || (size_t)result >= path_size ? -1 : 0;
+}
+
+static int remove_tree(const char *path) {
+    struct stat info;
+    struct dirent *entry;
+    DIR *dir;
+    int result = 0;
+
+    if (lstat(path, &info) != 0) {
+        return -1;
+    }
+    if (S_ISLNK(info.st_mode)) {
+        return unlink(path);
+    }
+    if ((info.st_mode & S_IWUSR) == 0) {
+        return -1;
+    }
+    if (!S_ISDIR(info.st_mode)) {
+        return S_ISREG(info.st_mode) ? unlink(path) : -1;
+    }
+
+    dir = opendir(path);
+    if (dir == NULL) {
+        return -1;
+    }
+    while ((entry = readdir(dir)) != NULL) {
+        char child[TRANSFER_PATH_MAX];
+        int length;
+
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+        length = snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
+        if (length < 0 || (size_t)length >= sizeof(child) || remove_tree(child) != 0) {
+            result = -1;
+        }
+    }
+    closedir(dir);
+
+    return result == 0 ? rmdir(path) : -1;
 }
 
 static int send_chunk(const void *data, size_t size, void *context) {
@@ -216,6 +259,30 @@ int download_file(int socket_fd, const char *remote_path, const char *local_path
     return 0;
 }
 
+int remove_remote(int socket_fd, const char *name) {
+    char reply[64];
+
+    /* Pas de file_name() ici : "dossier/x" ne doit pas supprimer "x". */
+    if (socket_fd < 0 || !valid_file_name(name)) {
+        fprintf(stderr, "Erreur : nom invalide : %s\n", name ? name : "(aucun)");
+        return -1;
+    }
+
+    if (send_line(socket_fd, "REMOVE\n") < 0 || send_line(socket_fd, name) < 0 ||
+        send_line(socket_fd, "\n") < 0 ||
+        recv_line(socket_fd, reply, sizeof(reply)) < 0) {
+        fprintf(stderr, "Erreur : connexion interrompue\n");
+        return -1;
+    }
+
+    if (strcmp(reply, "DONE") != 0) {
+        fprintf(stderr, "Erreur : suppression refusee ou impossible : %s\n", name);
+        return -1;
+    }
+
+    return 0;
+}
+
 int handle_file_transfer(int socket_fd, const char *command, const char *root) {
     char name[TRANSFER_NAME_MAX + 1];
     char size_line[64];
@@ -230,6 +297,18 @@ int handle_file_transfer(int socket_fd, const char *command, const char *root) {
         fprintf(stderr, "Erreur : nom de fichier invalide\n");
         return -1;
     }
+
+    if (strcmp(command, "REMOVE") == 0) {
+        if (remove_tree(path) != 0) {
+            fprintf(stderr, "Erreur : suppression impossible : %s\n", name);
+            /* Un refus ne coupe pas la connexion. */
+            return send_line(socket_fd, "ERR\n");
+        }
+        printf("Supprime : %s\n", name);
+        fflush(stdout);
+        return send_line(socket_fd, "DONE\n");
+    }
+
 
     if (strcmp(command, "UPLOAD") == 0) {
         if (recv_line(socket_fd, size_line, sizeof(size_line)) < 0 ||

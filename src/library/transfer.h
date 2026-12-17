@@ -15,4 +15,6 @@ int download_file(int socket_fd, const char *remote_path, const char *local_path
 
 int handle_file_transfer(int socket_fd, const char *command, const char *root);
 
+int remove_remote(int socket_fd, const char *name);
+
 #endif
