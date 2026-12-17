@@ -2,8 +2,8 @@ CC = gcc
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O2 -D_POSIX_C_SOURCE=200112L -Isrc/library
 
 BIN_DIR = bin
-CLIENT_SOURCES = src/client/main_client.c src/handler/handlers.c src/network/network.c src/transfer/chunk.c src/transfer/transfer.c
-SERVER_SOURCES = src/server/main_server.c src/handler/handlers.c src/network/network.c src/transfer/chunk.c src/transfer/transfer.c
+CLIENT_SOURCES = src/client/main_client.c src/client/animations.c src/client/UI.c src/handler/handlers.c src/network/network.c
+SERVER_SOURCES = src/server/main_server.c src/handler/handlers.c src/network/network.c
 CLIENT_OBJECTS = $(patsubst src/%,$(BIN_DIR)/%,$(CLIENT_SOURCES:.c=.o))
 SERVER_OBJECTS = $(patsubst src/%,$(BIN_DIR)/%,$(SERVER_SOURCES:.c=.o))
 DEPFILES = $(sort $(CLIENT_OBJECTS:.o=.d) $(SERVER_OBJECTS:.o=.d))
@@ -15,7 +15,7 @@ OUTPUTS = client_app server_app
 all: $(TARGETS)
 
 $(BIN_DIR)/client_app: $(CLIENT_OBJECTS)
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(CFLAGS) -o $@ $^ -lncurses
 
 $(BIN_DIR)/server_app: $(SERVER_OBJECTS)
 	$(CC) $(CFLAGS) -o $@ $^
