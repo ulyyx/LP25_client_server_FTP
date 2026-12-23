@@ -51,11 +51,27 @@ Le client envoie un fichier local au serveur avec `-u` et `-f` :
 
 Le nom de base du fichier est enregistré dans le répertoire racine du serveur,
 qui doit exister (par défaut `./ftp_root`).
+Si le chemin source est un dossier, son contenu est envoyé récursivement dans
+un dossier distant portant le même nom :
+
+```sh
+./bin/client_app -s 127.0.0.1 -p arg1 -u -f ./documents
+```
+
 Pour le télécharger, `-f` indique le chemin local où enregistrer le fichier ;
 son nom de base identifie le fichier dans le répertoire racine du serveur :
 
 ```sh
 ./bin/client_app -s 127.0.0.1 -p arg1 -d -f ./telechargements/fichier.bin
+```
+
+Un dossier distant est également téléchargé récursivement vers le chemin donné
+avec `-f`. L'option `-r` supprime un fichier ou un dossier distant, y compris
+son contenu :
+
+```sh
+./bin/client_app -s 127.0.0.1 -p arg1 -d -f ./telechargements/documents
+./bin/client_app -s 127.0.0.1 -p arg1 -r -f documents
 ```
 
 ## Interface ncurses et animations

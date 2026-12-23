@@ -16,10 +16,10 @@ void print_client_help(const char *prog_name) {
     printf("  -P, --port PORT    Port TCP (defaut: %s)\n", CLIENT_DEFAULT_PORT);
     printf("  -p, --password PW  Mot de passe de connexion\n");
     printf("  -T, --test         Envoie le message de test \"test\" au serveur\n"); //option temporaire de développement
-    printf("  -f, --source PATH  Fichier source ou destination\n");
-    printf("  -u, --upload       Envoie le fichier au serveur\n");
+    printf("  -f, --source PATH  Fichier ou dossier source ou destination\n");
+    printf("  -u, --upload       Envoie un fichier ou dossier au serveur\n");
     printf("  -z, --compress     Envoi compresse par blocs\n");
-    printf("  -d, --download     Telecharge le fichier du serveur vers -f\n");
+    printf("  -d, --download     Telecharge un fichier ou dossier vers -f\n");
     printf("  -r, --remove       Supprime sur le serveur (-f repetable)\n");
     printf("  -i, --interactive  Lance l'interface ncurses\n");
 }
@@ -182,21 +182,22 @@ int main(int argc, char *argv[]) {
 
     switch (opts.action) {
         case ACTION_UPLOAD:
-            if (upload_file(fd, opts.source) == 0) {
-                puts("Fichier envoye");
+            if (transfer_path(fd, TRANSFER_UPLOAD, opts.source, NULL) == 0) {
+                puts("Envoi termine");
                 network_close_socket(fd);
                 return EXIT_SUCCESS;
             }
             break;
         case ACTION_DOWNLOAD:
-            if (download_file(fd, opts.source, opts.source) == 0) {
-                puts("Fichier telecharge");
+            if (transfer_path(fd, TRANSFER_DOWNLOAD, opts.source,
+                              opts.source) == 0) {
+                puts("Telechargement termine");
                 network_close_socket(fd);
                 return EXIT_SUCCESS;
             }
             break;
         case ACTION_COMPRESS:
-            fprintf(stderr, "pas encore géré\n");
+            fprintf(stderr, "pas encore gere\n");
             break;
 
         case ACTION_REMOVE: {
@@ -204,7 +205,8 @@ int main(int argc, char *argv[]) {
             int i;
 
             for (i = 0; i < opts.source_count; i++) {
-                if (remove_remote(fd, opts.sources[i]) == 0) {
+                if (transfer_path(fd, TRANSFER_REMOVE, opts.sources[i],
+                                  NULL) == 0) {
                     printf("Supprime : %s\n", opts.sources[i]);
                 } else {
                     failures++;
