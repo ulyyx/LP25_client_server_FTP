@@ -8,6 +8,8 @@ int network_create_listener(const char *port);
 int network_accept_client(int server_fd);
 int network_close_socket(int fd);
 int network_ignore_sigpipe(void);
+int network_install_sigint_handler(void);
+int network_stop_requested(void);
 
 int send_all(int fd, const void *buf, size_t len);
 
