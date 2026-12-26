@@ -7,6 +7,33 @@
 #include <unistd.h>
 #include "../library/network.h"
 
+
+static volatile sig_atomic_t stop_requested = 0;
+
+static void handle_stop_signal(int sig) {
+    (void)sig;
+    stop_requested = 1;
+}
+
+int network_install_sigint_handler(void) {
+    struct sigaction sa;
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = handle_stop_signal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0; /* pas de SA_RESTART : accept() et recv() sont interrompus */
+
+    if (sigaction(SIGINT, &sa, NULL) < 0 || sigaction(SIGTERM, &sa, NULL) < 0) {
+        return -1;
+    }
+    return 0;
+}
+
+int network_stop_requested(void) {
+    return stop_requested;
+}
+
+
 int network_connect_to_server(const char *host, const char *port) {
     struct addrinfo hints;
     struct addrinfo *res = NULL;
