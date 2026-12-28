@@ -110,7 +110,7 @@ int network_accept_client(int server_fd) {
 
     do {
         client_fd = accept(server_fd, NULL, NULL);
-    } while (client_fd < 0 && errno == EINTR);
+    } while (client_fd < 0 && errno == EINTR && !stop_requested);
 
     return client_fd;
 }
@@ -168,8 +168,12 @@ int recv_line(int fd, char *buf, size_t max_len) {
         char c;
         ssize_t n = recv(fd, &c, 1, 0);
 
-        if (n < 0 && errno == EINTR) {
+          if (n < 0 && errno == EINTR) {
+            if (stop_requested) {
+                return -1;
+            }
             continue;
+        }
         }
         if (n <= 0) {
             return -1;
