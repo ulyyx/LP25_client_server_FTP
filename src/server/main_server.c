@@ -1,11 +1,38 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <getopt.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include "../library/server.h"
 #include "../library/handlers.h"
 #include "../library/protocol.h"
 #include "../library/network.h"
+
+static void reap_children(int signal_number) {
+    int saved_errno = errno;
+    pid_t child_pid;
+
+    (void)signal_number;
+    do {
+        child_pid = waitpid(-1, NULL, WNOHANG);
+    } while (child_pid > 0 || (child_pid < 0 && errno == EINTR));
+    errno = saved_errno;
+}
+
+static int install_sigchld_handler(void) {
+    struct sigaction sa;
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = reap_children;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+
+    return sigaction(SIGCHLD, &sa, NULL);
+}
 
 #ifndef UNIT_TEST_OPTS
 int main(int argc, char **argv) {
@@ -25,8 +52,13 @@ int main(int argc, char **argv) {
     printf("Port=%s Root=%s Multi=%d\n", opts.port, opts.root, opts.multi);
     port = opts.port;
 
-        if (network_install_sigint_handler() < 0) {
+    if (network_install_sigint_handler() < 0) {
         perror("sigaction");
+        return EXIT_FAILURE;
+    }
+
+    if (opts.multi && install_sigchld_handler() < 0) {
+        perror("sigaction SIGCHLD");
         return EXIT_FAILURE;
     }
 
@@ -38,7 +70,7 @@ int main(int argc, char **argv) {
 
     printf("Ecoute sur le port %s...\n", port);
     
-        while (!network_stop_requested()) {
+    while (!network_stop_requested()) {
         int client_fd = network_accept_client(server_fd);
         if (client_fd < 0) {
             if (!network_stop_requested()) {
@@ -46,7 +78,36 @@ int main(int argc, char **argv) {
             }
             break;
         }
-        handle_client(client_fd, opts.password, opts.root);
+
+        if (opts.multi) {
+            pid_t child_pid;
+
+            if (fflush(NULL) == EOF) {
+                perror("fflush");
+                network_close_socket(client_fd);
+                continue;
+            }
+
+            child_pid = fork();
+            if (child_pid < 0) {
+                perror("fork");
+                network_close_socket(client_fd);
+                continue;
+            }
+            if (child_pid == 0) {
+                network_close_socket(server_fd);
+                handle_client(client_fd, opts.password, opts.root);
+                network_close_socket(client_fd);
+                if (fflush(NULL) == EOF) {
+                    perror("fflush");
+                    _exit(EXIT_FAILURE);
+                }
+                _exit(EXIT_SUCCESS);
+            }
+        } else {
+            handle_client(client_fd, opts.password, opts.root);
+        }
+
         network_close_socket(client_fd);
     }
 

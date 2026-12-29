@@ -174,7 +174,6 @@ int recv_line(int fd, char *buf, size_t max_len) {
             }
             continue;
         }
-        }
         if (n <= 0) {
             return -1;
         }

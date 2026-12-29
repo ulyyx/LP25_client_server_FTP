@@ -26,7 +26,9 @@ utiliser `-P` ou `--port` :
 
 Les autres options disponibles sont `-r DIR` / `--root DIR` pour indiquer le
 répertoire racine (par défaut `./ftp_root`) et `-m` / `--multi` pour demander
-le mode multi-connexions. `-h` / `--help` affiche l'aide.
+le mode multi-connexions. Dans ce mode, le serveur crée un processus enfant
+avec `fork()` pour chaque client et continue d'accepter les nouvelles
+connexions. `-h` / `--help` affiche l'aide.
 
 Dans un second terminal, vérifier la connexion en envoyant le message de test :
 
