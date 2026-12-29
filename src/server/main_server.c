@@ -25,6 +25,11 @@ int main(int argc, char **argv) {
     printf("Port=%s Root=%s Multi=%d\n", opts.port, opts.root, opts.multi);
     port = opts.port;
 
+        if (network_install_sigint_handler() < 0) {
+        perror("sigaction");
+        return EXIT_FAILURE;
+    }
+
     server_fd = network_create_listener(port);
 
     if (server_fd < 0) {
@@ -32,15 +37,20 @@ int main(int argc, char **argv) {
     }
 
     printf("Ecoute sur le port %s...\n", port);
-    for (;;) {
+    
+        while (!network_stop_requested()) {
         int client_fd = network_accept_client(server_fd);
         if (client_fd < 0) {
-            perror("accept");
+            if (!network_stop_requested()) {
+                perror("accept");
+            }
             break;
         }
         handle_client(client_fd, opts.password, opts.root);
         network_close_socket(client_fd);
     }
+
+    printf("\nArret du serveur.\n");
 
     network_close_socket(server_fd);
     return EXIT_SUCCESS;
