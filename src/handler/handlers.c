@@ -1,19 +1,46 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "../library/handlers.h"
 #include "../library/network.h"
 #include "../library/protocol.h"
 #include "../library/transfer.h"
 
-int client_authenticate(int sock_fd, const char *password) {
+static int valid_username(const char *username) {
+    size_t length;
+    size_t i;
+
+    if (username == NULL || username[0] == '\0') {
+        return 0;
+    }
+
+    length = strlen(username);
+    if (length >= USERNAME_MAX_LEN || strcmp(username, ".") == 0 || strcmp(username, "..") == 0) {
+        return 0;
+    }
+
+    for (i = 0; i < length; i++) {
+        unsigned char character = (unsigned char)username[i];
+        if (!((character >= 'a' && character <= 'z') ||
+              (character >= 'A' && character <= 'Z') ||
+              (character >= '0' && character <= '9') ||
+              character == '_' || character == '-')) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int client_authenticate(int sock_fd, const char *username, const char *password) {
     char reply[64];
     ssize_t n;
     size_t pw_len;
 
-    if (sock_fd < 0 || password == NULL || password[0] == '\0') {
-        fprintf(stderr, "Authentification refusee : mot de passe manquant\n");
+    if (sock_fd < 0 || !valid_username(username) ||
+        password == NULL || password[0] == '\0') {
+        fprintf(stderr, "Authentification refusee : nom d'utilisateur ou mot de passe invalide\n");
         return -1;
     }
 
@@ -23,7 +50,10 @@ int client_authenticate(int sock_fd, const char *password) {
         return -1;
     }
 
-    if (send_all(sock_fd, password, pw_len) < 0 || send_all(sock_fd, "\n", 1) < 0) {
+    if (send_all(sock_fd, username, strlen(username)) < 0 ||
+        send_all(sock_fd, "\n", 1) < 0 ||
+        send_all(sock_fd, password, pw_len) < 0 ||
+        send_all(sock_fd, "\n", 1) < 0) {
         perror("send");
         return -1;
     }
@@ -35,17 +65,31 @@ int client_authenticate(int sock_fd, const char *password) {
     }
 
     if (strcmp(reply, "AUTH_OK") != 0) {
-        fprintf(stderr, "Acces refuse : mot de passe incorrect\n");
+        fprintf(stderr, "Acces refuse : identifiants invalides ou dossier utilisateur indisponible\n");
         return -1;
     }
 
     return 0;
 }
 
-int server_authenticate(int client_fd, const char *password) {
+int server_authenticate(int client_fd, const char *password, const char *root,
+                        char *user_root, size_t user_root_size) {
+    char username[USERNAME_MAX_LEN + 1];
     char received_pw[AUTH_MAX_LEN];
+    struct stat info;
+    size_t root_length;
+    int path_length;
 
-    if (client_fd < 0 || password == NULL || password[0] == '\0') {
+    if (client_fd < 0 || password == NULL || password[0] == '\0' ||
+        root == NULL || root[0] == '\0' || user_root == NULL ||
+        user_root_size == 0) {
+        return -1;
+    }
+
+    if (recv_line(client_fd, username, sizeof(username)) < 0 ||
+        !valid_username(username)) {
+        send_all(client_fd, AUTH_ERR_MSG, strlen(AUTH_ERR_MSG));
+        fprintf(stderr, "Authentification refusee : nom d'utilisateur invalide\n");
         return -1;
     }
 
@@ -60,19 +104,41 @@ int server_authenticate(int client_fd, const char *password) {
         return -1;
     }
 
+    root_length = strlen(root);
+    path_length = snprintf(user_root, user_root_size, "%s%s%s", root,
+                           root[root_length - 1] == '/' ? "" : "/", username);
+    if (path_length < 0 || (size_t)path_length >= user_root_size) {
+        send_all(client_fd, AUTH_ERR_MSG, strlen(AUTH_ERR_MSG));
+        fprintf(stderr, "Erreur : chemin du dossier utilisateur trop long\n");
+        return -1;
+    }
+    if (mkdir(user_root, 0700) != 0 && errno != EEXIST) {
+        send_all(client_fd, AUTH_ERR_MSG, strlen(AUTH_ERR_MSG));
+        perror("creation du dossier utilisateur");
+        return -1;
+    }
+    if (lstat(user_root, &info) != 0 || !S_ISDIR(info.st_mode) ||
+        S_ISLNK(info.st_mode)) {
+        send_all(client_fd, AUTH_ERR_MSG, strlen(AUTH_ERR_MSG));
+        fprintf(stderr, "Erreur : le dossier utilisateur n'est pas un dossier valide\n");
+        return -1;
+    }
+
     if (send_all(client_fd, AUTH_OK_MSG, strlen(AUTH_OK_MSG)) < 0) {
         return -1;
     }
 
-    printf("Un client s'est connecte !\n");
+    printf("Utilisateur connecte : %s\n", username);
     return 0;
 }
 
 void handle_client(int client_fd, const char *password, const char *root) {
     char buf[BUF_SIZE];
+    char user_root[4096];
     ssize_t n;
 
-    if (server_authenticate(client_fd, password) < 0) {
+    if (server_authenticate(client_fd, password, root, user_root,
+                            sizeof(user_root)) < 0) {
         return;
     }
 
@@ -80,7 +146,7 @@ void handle_client(int client_fd, const char *password, const char *root) {
         if (strcmp(buf, "UPLOAD") == 0 || strcmp(buf, "DOWNLOAD") == 0 ||
             strcmp(buf, "REMOVE") == 0 || strcmp(buf, "MKDIR") == 0 ||
             strcmp(buf, "LIST") == 0) {
-            if (handle_file_transfer(client_fd, buf, root) != 0) {
+            if (handle_file_transfer(client_fd, buf, user_root) != 0) {
                 return;
             }
             continue;

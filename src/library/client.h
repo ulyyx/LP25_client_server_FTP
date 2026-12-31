@@ -21,6 +21,7 @@ typedef struct {
     const char *server;
     const char *port;
     const char *password;
+    const char *username;
     const char *source;
     client_action_t action;
     int interactive;

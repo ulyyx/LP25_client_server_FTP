@@ -111,7 +111,7 @@ int main(int argc, char **argv) {
         network_close_socket(client_fd);
     }
 
-    printf("\nArret du serveur.\n");
+    printf("\nArret du serveur\n");
 
     network_close_socket(server_fd);
     return EXIT_SUCCESS;

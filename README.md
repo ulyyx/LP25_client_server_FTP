@@ -30,10 +30,18 @@ le mode multi-connexions. Dans ce mode, le serveur crée un processus enfant
 avec `fork()` pour chaque client et continue d'accepter les nouvelles
 connexions. `-h` / `--help` affiche l'aide.
 
-Dans un second terminal, vérifier la connexion en envoyant le message de test :
+Dans un second terminal, chaque connexion doit fournir un nom d'utilisateur
+(`-U` / `--username`) et le mot de passe du serveur. Le nom, limité à 63
+caractères alphanumériques, `_` ou `-`, détermine le sous-dossier personnel
+créé dans la racine du serveur. Les commandes de transfert, de listage et de
+suppression sont limitées à ce sous-dossier. Le nom choisit l'espace de
+stockage et n'est pas un compte distinct : le mot de passe serveur reste
+commun à tous les utilisateurs.
+
+Vérifier la connexion en envoyant le message de test :
 
 ```sh
-./bin/client_app -s 127.0.0.1 -p arg1 -T
+./bin/client_app -s 127.0.0.1 -U alice -p arg1 -T
 ```
 
 L'option `-T` envoie exactement `test` au serveur, qui l'affiche dans son
@@ -48,32 +56,34 @@ supprimer les exécutables, utiliser `make clean`.
 Le client envoie un fichier local au serveur avec `-u` et `-f` :
 
 ```sh
-./bin/client_app -s 127.0.0.1 -p arg1 -u -f ./documents/fichier.bin
+./bin/client_app -s 127.0.0.1 -U alice -p arg1 -u -f ./documents/fichier.bin
 ```
 
-Le nom de base du fichier est enregistré dans le répertoire racine du serveur,
-qui doit exister (par défaut `./ftp_root`).
+Le nom de base du fichier est enregistré dans le sous-dossier personnel de
+l'utilisateur (par exemple `./ftp_root/alice`), sous la racine du serveur, qui
+doit exister (par défaut `./ftp_root`).
 Si le chemin source est un dossier, son contenu est envoyé récursivement dans
 un dossier distant portant le même nom :
 
 ```sh
-./bin/client_app -s 127.0.0.1 -p arg1 -u -f ./documents
+./bin/client_app -s 127.0.0.1 -U alice -p arg1 -u -f ./documents
 ```
 
 Pour le télécharger, `-f` indique le chemin local où enregistrer le fichier ;
-son nom de base identifie le fichier dans le répertoire racine du serveur :
+son nom de base identifie le fichier dans le sous-dossier personnel :
 
 ```sh
-./bin/client_app -s 127.0.0.1 -p arg1 -d -f ./telechargements/fichier.bin
+./bin/client_app -s 127.0.0.1 -U alice -p arg1 -d -f ./telechargements/fichier.bin
 ```
 
 Un dossier distant est également téléchargé récursivement vers le chemin donné
-avec `-f`. L'option `-r` supprime un fichier ou un dossier distant, y compris
-son contenu :
+avec `-f`. Les opérations avec le nom d'utilisateur `alice` sont confinées à
+`./ftp_root/alice`. L'option `-r` supprime un fichier ou un dossier distant,
+y compris son contenu :
 
 ```sh
-./bin/client_app -s 127.0.0.1 -p arg1 -d -f ./telechargements/documents
-./bin/client_app -s 127.0.0.1 -p arg1 -r -f documents
+./bin/client_app -s 127.0.0.1 -U alice -p arg1 -d -f ./telechargements/documents
+./bin/client_app -s 127.0.0.1 -U alice -p arg1 -r -f documents
 ```
 
 ## Interface ncurses et animations
@@ -82,7 +92,7 @@ Le client dispose d'une interface terminal en `ncurses` avec un menu
 interactif (`-i`) et des animations de transfert en temps réel :
 
 ```sh
-./bin/client_app -s 127.0.0.1 -p arg1 -f ./ftp_root -i
+./bin/client_app -s 127.0.0.1 -U alice -p arg1 -f ./ftp_root -i
 ```
 
 Le répertoire local de destination doit déjà exister. Les transferts utilisent

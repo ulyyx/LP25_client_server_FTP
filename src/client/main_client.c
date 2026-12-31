@@ -14,6 +14,7 @@ void print_client_help(const char *prog_name) {
     printf("  -h, --help         Affiche cette aide\n");
     printf("  -s, --server HOST  Adresse IP ou nom du serveur\n");
     printf("  -P, --port PORT    Port TCP (defaut: %s)\n", CLIENT_DEFAULT_PORT);
+    printf("  -U, --username NOM Nom d'utilisateur (obligatoire)\n");
     printf("  -p, --password PW  Mot de passe de connexion\n");
     printf("  -T, --test         Envoie le message de test \"test\" au serveur\n"); //option temporaire de développement
     printf("  -f, --source PATH  Fichier ou dossier source ou destination\n");
@@ -29,6 +30,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
         {"help", no_argument, 0, 'h'},
         {"server", required_argument, 0, 's'},
         {"port", required_argument, 0, 'P'},
+        {"username", required_argument, 0, 'U'},
         {"password", required_argument, 0, 'p'},
         {"test", no_argument, 0, 'T'},
         {"source", required_argument, 0, 'f'},
@@ -51,7 +53,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
     opts->action = ACTION_NONE;
 
     optind = 1;
-    while ((opt = getopt_long(argc, argv, "hs:P:p:Tf:uzdri", long_options, NULL)) != -1) {
+    while ((opt = getopt_long(argc, argv, "hs:P:U:p:Tf:uzdri", long_options, NULL)) != -1) {
         switch (opt) {
             case 'h':
                 opts->help = 1;
@@ -61,6 +63,9 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
                 break;
             case 'P':
                 opts->port = optarg;
+                break;
+            case 'U':
+                opts->username = optarg;
                 break;
             case 'p':
                 opts->password = optarg;
@@ -130,6 +135,11 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
         return -1;
     }
 
+    if (opts->username == NULL || opts->username[0] == '\0') {
+        fprintf(stderr, "Erreur: l'option --username (-U) est obligatoire\n");
+        return -1;
+    }
+
     if (opts->action != ACTION_NONE &&
         (opts->source == NULL || opts->source[0] == '\0')) {
         fprintf(stderr, "Erreur: l'option --source (-f) est requise pour cette action\n");
@@ -163,7 +173,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    if (client_authenticate(fd, opts.password) < 0) {
+    if (client_authenticate(fd, opts.username, opts.password) < 0) {
         network_close_socket(fd);
         return EXIT_FAILURE;
     }
