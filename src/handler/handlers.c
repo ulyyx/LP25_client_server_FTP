@@ -21,63 +21,14 @@ void ui_step_transfer(ui_context_t *ctx, const anim_state_t *state) {
     (void)state;
 }
 
-static double now_sec(void) {
-    struct timespec ts;
-    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0.0;
-    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
-}
 
-static const char *base_name_of(const char *path) {
-    const char *s = (path != NULL) ? strrchr(path, '/') : NULL;
-    return (s != NULL && s[1] != '\0') ? (s + 1) : (path ? path : "");
-}
 
-static int valid_name(const char *name) {
-    if (!name || name[0] == '\0' || strcmp(name, ".") == 0 || strcmp(name, "..") == 0) return 0;
-    if (strchr(name, '/') != NULL || strstr(name, "..") != NULL) return 0;
-    return 1;
-}
 
-static int make_root_path(const char *root, const char *name, char *out, size_t sz) {
-    const char *r = (root && root[0] != '\0') ? root : SERVER_DEFAULT_ROOT;
-    int n = snprintf(out, sz, "%s/%s", r, name);
-    return (n > 0 && (size_t)n < sz) ? 0 : -1;
-}
 
-static int recv_exact(int fd, void *buf, size_t len) {
-    unsigned char *p = (unsigned char *)buf;
-    size_t done = 0;
-    while (done < len) {
-        ssize_t n = recv(fd, p + done, len - done, 0);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return -1;
-        done += (size_t)n;
-    }
-    return 0;
-}
 
-static void step_ui(ui_context_t *ui, anim_state_t *st, size_t done, size_t total, double t0, int min_frames) {
-    double dt = now_sec() - t0;
-    double safe_dt = (dt > 0.01) ? dt : 0.01;
-    int i;
 
-    st->sent_bytes = done;
-    st->total_bytes = (total > 0) ? total : 1;
-    st->progress = (double)st->sent_bytes / (double)st->total_bytes;
-    if (st->progress > 1.0) st->progress = 1.0;
-    st->throughput_bps = (double)st->sent_bytes / safe_dt;
-    if (st->throughput_bps < 1024.0) st->throughput_bps = 1024.0;
-    st->estimated_sec = (st->sent_bytes < st->total_bytes)
-        ? (double)(st->total_bytes - st->sent_bytes) / st->throughput_bps
-        : 0.0;
 
-    if (ui != NULL && ui->main_win != NULL) {
-        int frames = (min_frames > 0) ? min_frames : 1;
-        for (i = 0; i < frames; ++i) {
-            ui_step_transfer(ui, st);
-        }
-    }
-}
+
 
 static int valid_username(const char *username) {
     size_t length;
