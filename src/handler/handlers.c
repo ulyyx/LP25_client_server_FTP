@@ -1,12 +1,34 @@
+#include <dirent.h>
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #include "../library/handlers.h"
 #include "../library/network.h"
 #include "../library/protocol.h"
+#include "../library/server.h"
 #include "../library/transfer.h"
+
+#define CHUNK_SZ 4096
+
+void ui_step_transfer(ui_context_t *ctx, const anim_state_t *state) __attribute__((weak));
+void ui_step_transfer(ui_context_t *ctx, const anim_state_t *state) {
+    (void)ctx;
+    (void)state;
+}
+
+
+
+
+
+
+
+
+
 
 static int valid_username(const char *username) {
     size_t length;
@@ -34,8 +56,8 @@ static int valid_username(const char *username) {
 }
 
 int client_authenticate(int sock_fd, const char *username, const char *password) {
-    char reply[64];
     ssize_t n;
+    char reply[64];
     size_t pw_len;
 
     if (sock_fd < 0 || !valid_username(username) ||
@@ -45,10 +67,7 @@ int client_authenticate(int sock_fd, const char *username, const char *password)
     }
 
     pw_len = strlen(password);
-    if (pw_len + 1 >= AUTH_MAX_LEN) {
-        fprintf(stderr, "Authentification refusee : mot de passe trop long\n");
-        return -1;
-    }
+    if (pw_len + 1 >= AUTH_MAX_LEN) return -1;
 
     if (send_all(sock_fd, username, strlen(username)) < 0 ||
         send_all(sock_fd, "\n", 1) < 0 ||
@@ -151,7 +170,5 @@ void handle_client(int client_fd, const char *password, const char *root) {
             }
             continue;
         }
-        printf("Recu : %s\n", buf);
-        fflush(stdout);
     }
 }

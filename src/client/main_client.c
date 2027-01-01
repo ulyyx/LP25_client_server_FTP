@@ -1,3 +1,4 @@
+#include "transfer.h"
 #include <getopt.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,7 +7,7 @@
 #include "../library/handlers.h"
 #include "../library/protocol.h"
 #include "../library/network.h"
-#include "../library/transfer.h"
+#include "../library/ui.h"
 
 void print_client_help(const char *prog_name) {
     printf("Usage: %s [options]\n", prog_name);
@@ -107,7 +108,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
     }
 
     if (action_count > 1) {
-        fprintf(stderr, "Erreur: choisissez une seule action (-u, -z, -d ou -r)\n");
+        fprintf(stderr, "Erreur: choisissez une seule action (-u, -z, -d ou -r).\n");
         return -1;
     }
 
@@ -117,7 +118,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
     }
 
     if (opts->test && opts->action != ACTION_NONE) {
-        fprintf(stderr, "Erreur: l'option -T ne peut pas etre combinee avec une action\n");
+        fprintf(stderr, "Erreur: l'option -T ne peut pas etre combinee avec une action.\n");
         return -1;
     }
 
@@ -131,7 +132,7 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
     }
 
     if (opts->server == NULL || opts->server[0] == '\0') {
-        fprintf(stderr, "Erreur: l'option --server (-s) est obligatoire\n");
+        fprintf(stderr, "Erreur: l'option --server (-s) est obligatoire.\n");
         return -1;
     }
 
@@ -152,7 +153,9 @@ int parse_client_options(int argc, char **argv, client_options_t *opts) {
 #ifndef UNIT_TEST_OPTS
 int main(int argc, char *argv[]) {
     client_options_t opts;
+    ui_context_t ui;
     int fd;
+    int exit_code = EXIT_SUCCESS;
 
     if (parse_client_options(argc, argv, &opts) < 0) {
         print_client_help(argv[0]);
@@ -177,16 +180,15 @@ int main(int argc, char *argv[]) {
         network_close_socket(fd);
         return EXIT_FAILURE;
     }
-    printf("Authentification reussie !\n");
-    
+
     if (opts.test) {
+        printf("Authentification reussie !\n");
         if (send_all(fd, "test\n", 5) < 0) {
             network_close_socket(fd);
             return EXIT_FAILURE;
         }
-
         network_close_socket(fd);
-        puts("test envoye");
+        puts("Message de test envoye.");
         return EXIT_SUCCESS;
     }
 
@@ -234,7 +236,32 @@ int main(int argc, char *argv[]) {
             return EXIT_SUCCESS;
     }
 
+    if (ui_init(&ui) < 0) {
+        fprintf(stderr, "Erreur d'initialisation ncurses.\n");
+        network_close_socket(fd);
+        return EXIT_FAILURE;
+    }
+
+    if (opts.action == ACTION_UPLOAD) {
+        if (ftp_client_upload(fd, opts.source, 0, &ui, ANIM_MODE_RAW) != 0) {
+            exit_code = EXIT_FAILURE;
+        }
+    } else if (opts.action == ACTION_COMPRESS) {
+        if (ftp_client_upload(fd, opts.source, 1, &ui, ANIM_MODE_COMPRESSED) != 0) {
+            exit_code = EXIT_FAILURE;
+        }
+    } else if (opts.action == ACTION_DOWNLOAD) {
+        if (ftp_client_download(fd, opts.source, ".", &ui) != 0) {
+            exit_code = EXIT_FAILURE;
+        }
+    } else if (opts.interactive) {
+        if (ui_run_interactive_menu(&ui, &opts, fd) < 0) {
+            exit_code = EXIT_FAILURE;
+        }
+    }
+
+    ui_cleanup(&ui);
     network_close_socket(fd);
-    return EXIT_FAILURE;
+    return exit_code;
 }
 #endif
